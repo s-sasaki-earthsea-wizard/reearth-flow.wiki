@@ -5,6 +5,7 @@ upstream の [reearth/reearth-flow#2507](https://github.com/reearth/reearth-flow
 ## 要約
 
 - 原因は、15 個の TOML ファイルに散らばったエラーコードの件数を、テストの中に1行の数字として手で書いていることである。
+  データが増えるたびに変わって当然の値を、テストの期待値として固定している（3 節「そもそも何がまずいのか」）。
 - git の 3-way マージは行単位でテキストを合わせるだけで、足し算はしない。
   両側でコードを追加したブランチを取り込むと、この数字はほぼ必ずずれる。
 - PR #2468 のマージコミット `67d6f990b` では、git が衝突を出さないまま古い数字を残した。
@@ -337,6 +338,81 @@ TOML の各エントリや JSON の配列要素は、それぞれ別の行に並
 main 上では、件数と TOML の件数が一致しなかったことはない（lib.rs か TOML を触った 28 コミットを確認した）。
 壊れるのは、feature ブランチに main を取り込む途中だけである。
 
+### そもそも何がまずいのか
+
+#### マジックナンバーとは少し違う
+
+`78` は、「意味の説明がない数字」という意味でのマジックナンバーではない。
+メッセージ（`"update this count when adding registry codes"`）で、何の数字かははっきりしている。
+そのため、定数に名前を付けるという定番の直し方は効かない。
+
+```rust
+const EXPECTED_ERROR_CODE_COUNT: usize = 78;
+```
+
+こうしても、手で管理する1行が別の場所に移るだけである。
+コードを追加する PR がその1行を書き換え、マージでずれることは変わらない。
+
+問題は、次の2つが重なっていることである。
+
+1. 正本から計算できる値の写しを、人が手で管理している。
+   コードの件数は、TOML（正本）の中にすでにある。
+2. 15 ファイルにまたがる情報を、1つの数字にまとめている。
+   そのため、どのブランチの変更も同じ行にぶつかる。
+
+`error-codes.json` も正本からの写しをコミットしたものだが、こちらは問題になっていない。
+ツールが生成するので、ずれても再生成すれば直る。
+リストなので、別々の場所への追加は git がそのまま合わせてくれる。
+生成物をコミットすること自体が悪いのではなく、手で計算した集計値が悪い。
+
+#### TOML から数えればよいのか
+
+テストの左辺 `ErrorCode::ALL.len()` は、すでに TOML から自動で決まる値である（2-6 節）。
+このテストは、「自動で決まる値」と「手で書いた値」を比べている。
+
+| 右辺 | 比べているもの | 結果 |
+|---|---|---|
+| 手で書いた `78`（現状） | 自動で決まる値と、固定の値 | コードを足すたびに必ず落ちる |
+| TOML から数えた値（issue の案2） | 同じところから出した、自動の値同士 | 必ず通り、何も検査しない |
+
+どちらにしても役に立たない。
+数字の決め方を直すのではなく、assert そのものを消すのが正解になる（6 節の案1）。
+
+#### テストに手で書いてよい値、書くべきでない値
+
+テストの期待値を手で書くこと自体は、普通のことである。
+同じファイルの `known_code_matches_registry_entry`（[`lib.rs:49-55`](https://github.com/reearth/reearth-flow/blob/3558c81ecaf43b3d51bd2cf548448317add1afb6/engine/runtime/diagnostics/src/lib.rs#L49-L55)）も、値を手で書いている。
+
+```rust
+let code = ErrorCode::GltfZeroFaceSolid;
+assert_eq!(code.as_str(), "gltf.zero_face_solid");
+assert_eq!(code.category(), ErrorCategory::Geometry);
+assert_eq!(code.default_disposition(), Disposition::WarnDrop);
+```
+
+こちらは、マージで壊れない。
+違いは、書いている値の性質にある。
+
+- 書いてよい値は、データが増えても変わらないものである。
+  特定のコードの名前やカテゴリは、ほかのコードを追加しても変わらない。
+  コードの名前は、追記のみのルール（6 節）で変えないことになっている。
+- 書くべきでない値は、データが増えるたびに変わるものである。
+  登録されているコードの総数は、正しい変更をするたびに変わり、そのたびにテストが落ちる。
+
+件数の assert は、データが増えるたびに変わって当然の値を、テストの期待値として固定している。
+
+#### この assert が入った経緯
+
+この assert は [#2270](https://github.com/reearth/reearth-flow/pull/2270)（[`99ec20213`](https://github.com/reearth/reearth-flow/commit/99ec20213cdfae3d826e5c98d7a03a8c655404d2)、2026-08-20）で、値 15 と今と同じメッセージで入った。
+PR の本文、会話欄のコメント、このファイルへのレビューコメントのどれにも、件数を固定した理由は書かれていない。
+意図は推測になるが、「コードを足したら、人が意識して数字を更新する」ための仕掛けと考えられる。
+
+この形のテストは、Google Testing Blog が change-detector test と呼ぶものに近い。
+その記事は、change-detector test を「本番コードへのどんな変更にも反応して壊れ、元のコードと変更後のコードのどちらの正しい振る舞いも検証しない」テストとして説明している（原文: "it breaks in response to any change to the production code, without verifying correct behavior of either the original or modified production code"）。
+記事が扱っているのは本番コードを写したテストで、ここで写しているのは TOML のデータである点が違う。
+それでも、正しい変更のたびに機械的な修正を求め、バグは見つけないという点は同じである。
+しかも件数は、1件足して1件消すと変わらないので、仕掛けとしても不完全である。
+
 ## 4. Docker での検証結果
 
 分析の主張のうち、実行して確かめられるものを Docker 上で確かめた。
@@ -604,5 +680,6 @@ exec "$@"
 - 2-6 節の生成コードは、同リポジトリの `3558c81ec` をビルドして得たものを `rustfmt` で整形し、抜粋した。
 - issue #2507 の内容は要約して紹介した。
   原文はリンク先を参照してほしい。
+- change-detector test の説明は、Alex Eagle "Testing on the Toilet: Change-Detector Tests Considered Harmful"（Google Testing Blog、2015-01-27、<https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html>）から一文を原文のまま引用し、日本語に訳した。
 
 この記事は AI の支援を受けて作成しました。
