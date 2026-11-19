@@ -474,7 +474,9 @@ PR の本文、会話欄のコメント、このファイルへのレビュー�
 この形のテストは、Google Testing Blog が change-detector test と呼ぶものに近い。
 その記事は、change-detector test を「本番コードへのどんな変更にも反応して壊れ、元のコードと変更後のコードのどちらの正しい振る舞いも検証しない」テストとして説明している（原文: "it breaks in response to any change to the production code, without verifying correct behavior of either the original or modified production code"）。
 記事が扱っているのは本番コードを写したテストで、ここで写しているのは TOML のデータである点が違う。
-それでも、正しい変更のたびに機械的な修正を求め、バグは見つけないという点は同じである。
+それでも、正しい変更のたびに機械的な修正を求めるという点は同じである。
+件数の assert が見つけられるのは、2-7 節のように総数が変わる誤りだけである。
+それに比べて、正しい追加のたびに落ちる回数が多すぎる。
 しかも件数は、1件足して1件消すと変わらないので、仕掛けとしても不完全である。
 
 ## 4. Docker での検証結果
