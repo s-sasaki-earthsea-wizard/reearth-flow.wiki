@@ -437,7 +437,7 @@ issue は3つの案を挙げている。
   JSON のずれは `check-schema` がすでに検出している。
   残る利点は、ローカルの `cargo test` で CI より早く気づけることである。
   - 実装は難しくない。
-    diagnostics の `[dev-dependencies]` にはすでに `serde_json` があり、`ErrorCategory` と `Disposition` も `Serialize` を実装している（[`types.rs:31-48`](https://github.com/reearth/reearth-flow/blob/3558c81ecaf43b3d51bd2cf548448317add1afb6/engine/runtime/diagnostics/src/types.rs#L31-L48)）。
+    diagnostics の `[dev-dependencies]` にはすでに `serde_json` があり、`ErrorCategory` と `Disposition` も `Serialize` を実装している（[`types.rs:31-52`](https://github.com/reearth/reearth-flow/blob/3558c81ecaf43b3d51bd2cf548448317add1afb6/engine/runtime/diagnostics/src/types.rs#L31-L52)）。
     5 つのフィールドすべてを比べられ、循環依存にもならない。
   - 代わりに、JSON の形（`defaultDisposition` という camelCase のキー、`help` が `None` なら省く、など）を、cli の [`schema_error_codes.rs:16-25`](https://github.com/reearth/reearth-flow/blob/3558c81ecaf43b3d51bd2cf548448317add1afb6/engine/cli/src/schema_error_codes.rs#L16-L25) とテストの2か所で持つことになる。
     cli は diagnostics に依存しているので、テストから cli のコードは呼べない。
